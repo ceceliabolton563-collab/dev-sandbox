@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Dev Sandbox Editor</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 12px; }
+    #editor { width: 48%; height: 70vh; float:left; }
+    #preview { width: 48%; height: 70vh; float:right; border: 1px solid #ccc; }
+    .controls { margin-bottom: 8px; clear:both; }
+    textarea { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <h2>Dev Sandbox Editor</h2>
+  <div class="controls">
+    File path: <input id="filePath" value="site/index.html" style="width: 300px;" />
+    <button id="load">Load</button>
+    <button id="save">Save</button>
+    <button id="push">Push Live</button>
+    Admin token: <input id="token" placeholder="x-admin-token" style="width:200px"/>
+  </div>
+  <div id="editor">
+    <textarea id="content"></textarea>
+  </div>
+  <div id="preview">
+    <iframe id="sitePreview" src="" style="width:100%;height:100%;"></iframe>
+  </div>
+
+<script>
+  const loadBtn = document.getElementById('load');
+  const saveBtn = document.getElementById('save');
+  const pushBtn = document.getElementById('push');
+  const filePathInput = document.getElementById('filePath');
+  const contentArea = document.getElementById('content');
+  const previewIframe = document.getElementById('sitePreview');
+  const tokenInput = document.getElementById('token');
+
+  function adminHeaders() {
+    const t = tokenInput.value;
+    return t ? { 'x-admin-token': t } : {};
+  }
+
+  loadBtn.onclick = async () => {
+    const path = filePathInput.value;
+    const r = await fetch('/api/file?path=' + encodeURIComponent(path));
+    if (!r.ok) { alert('Load failed'); return; }
+    const data = await r.json();
+    contentArea.value = data.content;
+  };
+
+  saveBtn.onclick = async () => {
+    const path = filePathInput.value;
+    const content = contentArea.value;
+    // try to get current sha (optional)
+    let sha = null;
+    try {
+      const shaResp = await fetch('/api/file?path=' + encodeURIComponent(path));
+      if (shaResp.ok) {
+        const d = await shaResp.json();
+        sha = d.sha;
+      }
+    } catch(e){/* ignore */}
+    const r = await fetch('/api/file', {
+      method: 'POST',
+      headers: Object.assign({'Content-Type': 'application/json'}, adminHeaders()),
+      body: JSON.stringify({ path, content, sha, commitMessage: 'Edited via editor' })
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(()=>({error:'save failed'}));
+      alert('Save error: ' + (e.error||JSON.stringify(e)));
+      return;
+    }
+    alert('Saved to repo.');
+  };
+
+  pushBtn.onclick = async () => {
+    if (!confirm('Push Live will trigger a deploy. Continue?')) return;
+    const r = await fetch('/api/push-live', { method: 'POST', headers: adminHeaders() });
+    if (!r.ok) { alert('Push failed'); return; }
+    alert('Deploy triggered.');
+  };
+
+  // default preview
+  previewIframe.src = '/site/index.html';
+</script>
+</body>
+</html>
